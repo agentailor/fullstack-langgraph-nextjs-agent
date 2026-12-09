@@ -235,6 +235,21 @@ _MCP server configuration form with example filesystem server setup_
 }
 ```
 
+#### Floo Server (http)
+
+[Floo](https://getfloo.com/docs/guides/mcp) lets your agent build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Add it as a remote HTTP server and replace `your-floo-api-key` with your Floo API key (the `FLOO_KEY` environment variable):
+
+```json
+{
+  "name": "floo",
+  "type": "http",
+  "url": "https://api.getfloo.com/mcp",
+  "headers": {
+    "Authorization": "Bearer your-floo-api-key"
+  }
+}
+```
+
 > **Note**: Some HTTP MCP servers require OAuth 2.0 authentication. See [OAuth Documentation](docs/OAUTH.md) for details.
 
 ### Tool Approval Workflow
