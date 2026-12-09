@@ -11,7 +11,7 @@ is a pointer to this file, not a second copy.
 docker compose up -d          # Start Postgres (5434) and VersityGW (S3 API on 9000)
 pnpm install
 pnpm prisma:generate
-pnpm prisma:migrate
+pnpm prisma:deploy
 
 # Development
 pnpm dev                      # Next.js with Turbopack, bound to 127.0.0.1
@@ -22,7 +22,8 @@ pnpm format:check             # Check formatting
 
 # Database
 pnpm prisma:generate          # After schema changes
-pnpm prisma:migrate           # Create/apply migrations
+pnpm prisma:deploy            # Apply pending migrations
+pnpm prisma:migrate           # Create a migration after editing schema.prisma (migrate dev)
 pnpm prisma:studio            # Database UI
 
 # File Storage
@@ -200,6 +201,12 @@ conventions this template expects.
 ## Important Notes
 
 - Always run `pnpm prisma:generate` after schema changes
+- **Every `schema.prisma` change needs a committed migration** in `prisma/migrations/`. The OAuth
+  columns once shipped without one (fixed by `20260116000000_add_mcp_oauth_fields`)
+- **`prisma migrate dev` on a database with conversations offers a reset that deletes them**: the
+  LangGraph checkpointer's tables (`checkpoints`, `checkpoint_*`) live in the same schema and read
+  as drift. Create migrations against a throwaway database (or with `prisma migrate diff`), and
+  apply them with `pnpm prisma:deploy`
 - Restart dev server to pick up new MCP server configurations
 - Database runs on port 5434 (not default 5432) to avoid conflicts
 - The object store's S3 API runs on port 9000 (loopback only)

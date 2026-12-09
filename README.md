@@ -149,8 +149,13 @@ docker compose up -d  # Starts PostgreSQL and VersityGW (S3)
 
 ```bash
 pnpm prisma:generate
-pnpm prisma:migrate
+pnpm prisma:deploy     # Apply the migrations
 ```
+
+> [!NOTE]
+> Updating an existing install? Run `pnpm prisma:deploy`, not `pnpm prisma:migrate`. The LangGraph
+> checkpointer keeps conversations in its own tables in the same database, which `prisma migrate dev`
+> reports as drift and offers to fix with a reset that **deletes every conversation**.
 
 ### 5. Run Development Server
 
@@ -334,7 +339,8 @@ pnpm format:check       # Check formatting
 
 # Database
 pnpm prisma:generate    # Generate Prisma client (after schema changes)
-pnpm prisma:migrate     # Create and apply migrations
+pnpm prisma:deploy      # Apply pending migrations (safe on a database with conversations)
+pnpm prisma:migrate     # Create a migration after editing schema.prisma (prisma migrate dev)
 pnpm prisma:studio      # Open Prisma Studio (database UI)
 ```
 
