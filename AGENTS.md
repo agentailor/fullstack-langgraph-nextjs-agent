@@ -70,9 +70,26 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 
 ### Tool Approval Workflow
 
-- Agent pauses at tool calls, emits interrupt with tool details
-- Frontend shows approval UI, sends `allowTool=allow/deny` parameter
+- Agent pauses at tool calls, emits ONE interrupt listing every tool call of the model's step
+  (`toolCalls`). The ToolNode runs every call of the step, so pausing on only one of them would
+  let the others run unreviewed
+- Frontend shows one Allow/Deny for the step, sends `allowTool=allow/deny` parameter
+- Resume actions (`approveToolCall` in `builder.ts`): `continue` runs the step; `deny` runs none
+  and answers each call with a "denied" `ToolMessage` (every call needs a result, or the next
+  model call fails); `feedback` is deny with your own message; `update` edits a single call's args
 - Uses `Command.resume()` pattern instead of new message input
+
+### Threads and streaming
+
+- **A thread row is created by the first message, never by opening a screen.** `/` is the
+  new-chat screen: it generates the id client-side and `ensureThread()` (called by the stream
+  route) creates the row, titled from that message. "New" in the sidebar navigates to `/`
+- **A closed tab doesn't stop the run.** The stream route writes through `createSseSink`
+  (`src/app/api/agent/stream/sse-sink.ts`): after a disconnect writes are dropped and the run
+  drains to the end, so it is saved to the checkpoint
+- **The MCP servers API never returns credentials**: responses go through `toPublicServer()`
+  (`src/lib/mcp/public-server.ts`), an allowlist. A new column stays server-side until listed there
+- **There is no authentication** on any route. `pnpm dev` binds to `127.0.0.1`
 
 ## Project-Specific Patterns
 

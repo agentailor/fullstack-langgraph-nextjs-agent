@@ -394,8 +394,9 @@ model MCPServer {
 - **Input**: AI message with tool calls
 - **Process**:
   - Check if `approveAllTools` is enabled
-  - If not, interrupt with tool details for human review
-  - Wait for user decision (allow/deny/modify)
+  - If not, interrupt once with EVERY tool call of the step for human review (the ToolNode
+    runs all of them, so one decision covers the batch)
+  - Wait for user decision (continue/deny/feedback/update)
 - **Output**: Command to continue to tools or return to agent
 
 #### Tools Node
@@ -563,15 +564,19 @@ Tool Call Detected → Approval UI Rendered → User Decision → Command Sent �
 
 #### 2. Deny
 
-- **Action**: Skip tool execution
-- **Implementation**: Return to agent with denial message
+- **Action**: Skip tool execution (resume action `deny`, or `feedback` with your own message)
+- **Implementation**: Return to agent with one `ToolMessage` per call saying it was denied
 - **Result**: Agent continues without tool results
 
 #### 3. Modify
 
-- **Action**: Edit tool parameters before execution
+- **Action**: Edit tool parameters before execution (resume action `update`; a step with a
+  single call only, not exposed in the UI)
 - **Implementation**: Update message with new parameters
 - **Result**: Tool runs with modified inputs
+
+When the model calls several tools in one step, the interrupt lists all of them and one decision
+applies to the whole step.
 
 ### Frontend Implementation
 

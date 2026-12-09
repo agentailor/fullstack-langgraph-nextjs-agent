@@ -162,6 +162,13 @@ pnpm dev --port=3005
 
 Visit [http://localhost:3000](http://localhost:3000) to start chatting with your AI agent!
 
+> [!WARNING]
+> **There is no authentication.** Every route, including MCP server management (which can start
+> local processes through stdio servers) and the uploaded files, is open to anyone who can reach
+> the app. `pnpm dev` binds to `127.0.0.1` for that reason. Don't expose the app on a network or
+> the internet without adding sign-in first. [Cameron](https://github.com/agentailor/cameron)
+> shows one way to do it ([owner sign-in with OpenID Connect](https://github.com/agentailor/cameron/blob/main/docs/SIGN_IN.md)).
+
 ## Screenshots
 
 <table>
@@ -243,9 +250,12 @@ _MCP server configuration form with example filesystem server setup_
 2. **Approval Prompt** - Interface shows tool details and asks for approval
 3. **User Decision**:
    - ✅ **Allow**: Execute tool as requested
-   - ❌ **Deny**: Skip tool execution
-   - ✏️ **Modify**: Edit tool parameters before execution
-4. **Continue Conversation** - Agent responds with tool results
+   - ❌ **Deny**: Skip tool execution; the agent is told the call was denied
+   - ✏️ **Modify**: the graph supports editing a single call's parameters (the `update` resume
+     action in `builder.ts`); the UI doesn't expose it
+4. When the model calls several tools in one step, one decision covers all of them: nothing in the
+   step runs until you decide.
+5. **Continue Conversation** - Agent responds with tool results
 
 ## Architecture
 
