@@ -7,7 +7,7 @@ import {
   DEFAULT_MODEL_NAME,
   DEFAULT_MODEL_PROVIDER,
 } from "./util";
-import { getMCPTools } from "./mcp";
+import { openMCPTools } from "./mcp";
 import { AgentBuilder } from "./builder";
 
 let setupPromise: Promise<void> | null = null;
@@ -32,7 +32,8 @@ async function setupOnce() {
 /**
  * Create a new agent instance with the given configuration.
  * @param cfg Configuration options for the agent
- * @returns
+ * @returns The agent, and `close()` to call once the run is over: it closes the MCP
+ * connections the agent's tools use (stdio server processes included).
  */
 async function createAgent(cfg?: AgentConfigOptions) {
   // Resolve model/provider from cfg or defaults.
@@ -41,7 +42,8 @@ async function createAgent(cfg?: AgentConfigOptions) {
   const llm = createChatModel({ provider, model: modelName, temperature: 1 });
 
   // Load MCP tools
-  const mcpTools = await getMCPTools();
+  const mcp = await openMCPTools();
+  const mcpTools = mcp.tools;
   const configTools = (cfg?.tools || []) as StructuredToolInterface[];
   const allTools = [...configTools, ...mcpTools] as DynamicTool[];
 
@@ -53,7 +55,7 @@ async function createAgent(cfg?: AgentConfigOptions) {
     approveAllTools: cfg?.approveAllTools || false,
   }).build();
 
-  return agent;
+  return { agent, close: mcp.close };
 }
 
 // Public helper if explicit readiness is ever needed elsewhere.
@@ -67,6 +69,3 @@ export async function ensureAgent(cfg?: AgentConfigOptions) {
 export async function getAgent(cfg?: AgentConfigOptions) {
   return ensureAgent(cfg);
 }
-
-// Eagerly create a default agent at module load using env defaults.
-export const defaultAgent = await ensureAgent();

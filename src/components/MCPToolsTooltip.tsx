@@ -13,7 +13,7 @@ export function MCPToolsTooltip({ data, isVisible, className = "" }: MCPToolsToo
   const allTools: string[] = [];
   Object.keys(data.serverGroups).forEach((serverName) => {
     data.serverGroups[serverName].tools.forEach((tool) => {
-      allTools.push(`${serverName}__${tool.name}`);
+      allTools.push(`${serverName}_${tool.name}`);
     });
   });
 

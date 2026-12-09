@@ -1,15 +1,21 @@
-import { MultiServerMCPClient } from "@langchain/mcp-adapters";
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import { MCPAdapter } from "@langchain/mcp-adapters";
+import type { DynamicStructuredTool } from "@langchain/core/tools";
+import type { OAuthClientProvider } from "@modelcontextprotocol/client";
 import prisma from "@/lib/database/prisma";
 import { ServerOAuthProvider } from "@/lib/mcp/oauth-provider";
 import { OAuthStatus } from "../mcp/oauth-detection";
 import { sanitizeTool } from "./util";
 
+// MCP SDK v2 / mcp-adapters 2.x validate server configs strictly: unknown keys throw, and
+// stdio `args` is required. Elicitation (a server asking the user a question mid-call) is ON by
+// default in v2 and pauses the run with a LangGraph interrupt this template's approval UI doesn't
+// handle, so it is turned off for every server. Cameron (agentailor/cameron) implements it.
 interface StdioMCPServerConfig {
   transport: "stdio";
   command: string;
-  args?: string[];
+  args: string[];
   env?: Record<string, string>;
+  elicitation: false;
 }
 
 interface HttpMCPServerConfig {
@@ -17,12 +23,13 @@ interface HttpMCPServerConfig {
   url: string;
   headers?: Record<string, string>;
   authProvider?: OAuthClientProvider;
+  elicitation: false;
 }
 
 type MCPServerConfig = StdioMCPServerConfig | HttpMCPServerConfig;
 
 /**
- * Fetches enabled MCP servers from the database and formats them for MultiServerMCPClient
+ * Fetches enabled MCP servers from the database and formats them for MCPAdapter
  */
 export async function getMCPServerConfigs(): Promise<Record<string, MCPServerConfig>> {
   try {
@@ -37,11 +44,11 @@ export async function getMCPServerConfigs(): Promise<Record<string, MCPServerCon
         const config: StdioMCPServerConfig = {
           transport: "stdio",
           command: server.command,
+          args: Array.isArray(server.args)
+            ? server.args.filter((arg): arg is string => typeof arg === "string")
+            : [],
+          elicitation: false,
         };
-
-        if (server.args && Array.isArray(server.args)) {
-          config.args = server.args.filter((arg): arg is string => typeof arg === "string");
-        }
         if (server.env && typeof server.env === "object" && server.env !== null) {
           config.env = server.env as Record<string, string>;
         }
@@ -51,6 +58,7 @@ export async function getMCPServerConfigs(): Promise<Record<string, MCPServerCon
         const config: HttpMCPServerConfig = {
           transport: "http",
           url: server.url,
+          elicitation: false,
         };
 
         if (server.headers && typeof server.headers === "object" && server.headers !== null) {
@@ -73,52 +81,60 @@ export async function getMCPServerConfigs(): Promise<Record<string, MCPServerCon
   }
 }
 
-/**
- * Creates and initializes a MultiServerMCPClient with the current database configurations
- */
-export async function createMCPClient(): Promise<MultiServerMCPClient | null> {
-  try {
-    const mcpServers = await getMCPServerConfigs();
-
-    if (Object.keys(mcpServers).length === 0) {
-      return null;
-    }
-
-    const client = new MultiServerMCPClient({
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      mcpServers: mcpServers as any, // Complex MCP server config types require type assertion
-      throwOnLoadError: false, // Don't fail if some servers can't connect
-      prefixToolNameWithServerName: true, // Prevent tool name conflicts
-    });
-
-    return client;
-  } catch (error) {
-    console.error("Failed to create MCP client:", error);
-    return null;
-  }
+/** MCP tools plus the function that closes their connections (stdio processes included). */
+export interface MCPToolSession {
+  tools: DynamicStructuredTool[];
+  /** The same tools grouped by server name. Tool names are `<server>_<tool>`. */
+  toolsByServer: Record<string, DynamicStructuredTool[]>;
+  close: () => Promise<void>;
 }
 
+const NO_TOOLS: MCPToolSession = { tools: [], toolsByServer: {}, close: async () => {} };
+
 /**
- * Gets tools from the MCP client if available.
- * Sanitizes tool schemas to be compatible with Google Gemini's function calling API.
+ * Connects to every enabled MCP server and returns its tools. The caller MUST call `close()` once
+ * it is done with the tools (after the agent run), or stdio server processes are left running.
+ * A server that fails to connect is skipped; the others still load.
+ * Schemas are sanitized for Google Gemini's function calling API.
  */
-export async function getMCPTools() {
+export async function openMCPTools(): Promise<MCPToolSession> {
+  let adapter: MCPAdapter | null = null;
   try {
-    const client = await createMCPClient();
-    if (!client) {
-      return [];
-    }
+    const servers = await getMCPServerConfigs();
+    if (Object.keys(servers).length === 0) return NO_TOOLS;
 
-    const tools = await client.getTools();
+    adapter = new MCPAdapter({
+      servers,
+      onConnectionError: "ignore", // Don't fail if some servers can't connect
+      prefixToolNameWithServerName: true, // Prevent tool name conflicts
+    });
+    const opened = adapter;
 
-    // Sanitize tool schemas to remove unsupported JSON Schema keywords
-    // that would cause errors with Google Gemini
-    const sanitizedTools = tools.map((tool) => sanitizeTool(tool));
+    // Remove JSON Schema keywords Gemini rejects. v2 passes schemas through as the server
+    // declares them (1.x simplified them), so this matters more than before.
+    const toolsByServer = Object.fromEntries(
+      Object.entries(await opened.listToolsets()).map(([server, tools]) => [
+        server,
+        tools.map((tool) => sanitizeTool(tool)),
+      ]),
+    );
+    const tools = Object.values(toolsByServer).flat();
+    console.log(`Loaded ${tools.length} tools from MCP servers`);
 
-    console.log(`Loaded ${sanitizedTools.length} tools from MCP servers`);
-    return sanitizedTools;
+    return {
+      tools,
+      toolsByServer,
+      close: async () => {
+        try {
+          await opened.close();
+        } catch (error) {
+          console.error("Failed to close MCP connections:", error);
+        }
+      },
+    };
   } catch (error) {
     console.error("Failed to get MCP tools:", error);
-    return [];
+    await adapter?.close().catch(() => {});
+    return NO_TOOLS;
   }
 }

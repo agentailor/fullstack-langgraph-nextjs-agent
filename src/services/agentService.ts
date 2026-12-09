@@ -31,22 +31,13 @@ export async function streamResponse(params: {
       resume: { action: opts.allowTool === "allow" ? "continue" : "deny" },
     });
 
-    const agent = await ensureAgent({
+    const { agent, close } = await ensureAgent({
       model: opts?.model,
       provider: opts?.provider,
       tools: opts?.tools,
       approveAllTools: opts?.approveAllTools,
     });
-
-    // Type assertion needed for Command union with state update in v1
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const iterable = await agent.stream(inputs as any, {
-      streamMode: ["updates"],
-      configurable: { thread_id: threadId },
-      ...(langfuseHandler ? { callbacks: [langfuseHandler] } : {}),
-    });
-
-    return generator(iterable);
+    return streamAgent(agent, inputs, threadId, close);
   }
 
   // Build multimodal message with attachments
@@ -67,26 +58,51 @@ export async function streamResponse(params: {
     messages: [new HumanMessage({ content: messageContent })],
   };
 
-  const agent = await ensureAgent({
+  const { agent, close } = await ensureAgent({
     model: opts?.model,
     provider: opts?.provider,
     tools: opts?.tools,
     approveAllTools: opts?.approveAllTools,
   });
-
-  // Type assertion needed for Command union with state update in v1
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const iterable = await agent.stream(inputs as any, {
-    streamMode: ["updates"],
-    configurable: { thread_id: threadId },
-    ...(langfuseHandler ? { callbacks: [langfuseHandler] } : {}),
-  });
-
-  return generator(iterable);
+  return streamAgent(agent, inputs, threadId, close);
 }
 
-// Helper generator function to process stream chunks
+/** Starts the run; closes the MCP connections if it fails to start. */
+async function streamAgent(
+  agent: Awaited<ReturnType<typeof ensureAgent>>["agent"],
+  inputs: unknown,
+  threadId: string,
+  close: () => Promise<void>,
+) {
+  try {
+    // Type assertion needed for Command union with state update in v1
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const iterable = await agent.stream(inputs as any, {
+      streamMode: ["updates"],
+      configurable: { thread_id: threadId },
+      ...(langfuseHandler ? { callbacks: [langfuseHandler] } : {}),
+    });
+    return generator(iterable, close);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+// Helper generator function to process stream chunks. `close` releases the run's MCP
+// connections once the stream ends, however it ends.
 async function* generator(
+  iterable: AsyncIterable<unknown>,
+  close: () => Promise<void>,
+): AsyncGenerator<MessageResponse, void, unknown> {
+  try {
+    yield* processChunks(iterable);
+  } finally {
+    await close();
+  }
+}
+
+async function* processChunks(
   iterable: AsyncIterable<unknown>,
 ): AsyncGenerator<MessageResponse, void, unknown> {
   for await (const chunk of iterable) {
