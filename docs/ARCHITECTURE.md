@@ -5,6 +5,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 ## 📋 Table of Contents
 
 1. [System Overview](#system-overview)
+   - [Project Structure](#project-structure)
 2. [Core Components](#core-components)
 3. [Data Flow](#data-flow)
 4. [Database Schema](#database-schema)
@@ -90,6 +91,41 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 - **LangChain**: LLM abstraction and tools
 - **OpenAI/Google**: Language model providers
 - **Model Context Protocol**: Dynamic tool integration
+
+### Project Structure
+
+```
+src/
+├── app/                 # Next.js App Router
+│   ├── api/             # API routes (agent stream/upload/threads/history, files,
+│   │                    #   mcp-servers, mcp-tools, oauth, openapi)
+│   ├── api-docs/        # OpenAPI viewer
+│   └── thread/          # Thread pages
+├── components/          # React components
+├── contexts/            # UI settings context
+├── hooks/               # useChatThread, useThreads, useMCPTools
+├── lib/
+│   ├── agent/           # Graph builder, MCP tools, checkpointer, prompt, models
+│   ├── api/openapi/     # OpenAPI registry and document
+│   ├── mcp/             # OAuth provider and detection, public server shape
+│   └── storage/         # S3 client, upload, file type checks, file URLs
+├── services/            # Agent streaming service, chat client
+└── types/               # TypeScript definitions
+
+prisma/
+├── schema.prisma        # Database schema
+└── migrations/          # Database migrations (apply with `pnpm prisma:deploy`)
+```
+
+### Key Files
+
+- **Agent**: `src/lib/agent/builder.ts` (graph and approval), `src/lib/agent/mcp.ts` (MCP tools)
+- **API**: `src/app/api/agent/stream/route.ts`, `src/app/api/agent/upload/route.ts`,
+  `src/app/api/files/[key]/route.ts`
+- **Streaming**: `src/services/agentService.ts` (server), `src/hooks/useChatThread.ts` (client)
+- **File storage**: `src/lib/storage/`
+- **Database models**: `prisma/schema.prisma`
+- **Chat UI**: `src/components/Thread.tsx`, `src/components/MessageInput.tsx`
 
 ## 🧩 Core Components
 
