@@ -8,6 +8,15 @@ import type {
 import { UserIcon, FileText, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getMessageContent } from "@/services/messageUtils";
+import { fileUrl, isServableFileKey } from "@/lib/storage/file-url";
+
+/**
+ * Built from the stored key, not the stored url: threads saved before the bucket went private
+ * hold direct bucket links, which now return 403.
+ */
+function attachmentUrl(attachment: { key: string; url: string }): string {
+  return isServableFileKey(attachment.key) ? fileUrl(attachment.key) : attachment.url;
+}
 
 interface HumanMessageProps {
   message: MessageResponse;
@@ -61,7 +70,7 @@ export const HumanMessage = ({ message }: HumanMessageProps) => {
                     <>
                       <ImageIcon className="h-3.5 w-3.5" />
                       <img
-                        src={attachment.url}
+                        src={attachmentUrl(attachment)}
                         alt={attachment.name}
                         className="my-0 h-20 w-20 rounded object-cover"
                       />
@@ -70,7 +79,7 @@ export const HumanMessage = ({ message }: HumanMessageProps) => {
                     <>
                       <FileText className="h-3.5 w-3.5" />
                       <a
-                        href={attachment.url}
+                        href={attachmentUrl(attachment)}
                         download={attachment.name}
                         className="max-w-[150px] truncate hover:underline"
                       >

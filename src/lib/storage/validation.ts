@@ -80,32 +80,3 @@ export function getFileExtension(mimeType: string): string {
   // Fallback: extract from mime type
   return mimeType.split("/")[1] || "bin";
 }
-
-/**
- * Validate that a buffer contains valid text content (not binary)
- * Currently a placeholder that returns true - can be enhanced later for security
- *
- * @param buffer File buffer to validate
- * @returns true if valid text, false if binary or invalid
- *
- * TODO: Future enhancements for production security:
- * - Check for null bytes (\0) which indicate binary content
- * - Verify UTF-8 encoding validity
- * - Calculate printable character ratio (should be >95% for text)
- * - Detect suspicious patterns or embedded code
- *
- * Example implementation:
- * ```typescript
- * const content = buffer.toString('utf-8');
- * if (content.includes('\0')) return false; // Binary file
- * const printable = content.split('').filter(c => {
- *   const code = c.charCodeAt(0);
- *   return (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 13;
- * }).length;
- * return printable / content.length > 0.95; // 95% printable threshold
- * ```
- */
-export function isValidTextContent(buffer: Buffer): boolean {
-  // For now, accept all content - validation can be added later
-  return true;
-}

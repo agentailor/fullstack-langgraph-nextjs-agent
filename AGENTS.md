@@ -7,14 +7,14 @@ is a pointer to this file, not a second copy.
 ## Essential Development Commands
 
 ```bash
-# Setup (requires Postgres and MinIO running)
-docker compose up -d          # Start Postgres (5434) and MinIO (9000/9001)
+# Setup (requires Postgres and the object store running)
+docker compose up -d          # Start Postgres (5434) and VersityGW (S3 API on 9000)
 pnpm install
 pnpm prisma:generate
 pnpm prisma:migrate
 
 # Development
-pnpm dev                      # Next.js with Turbopack
+pnpm dev                      # Next.js with Turbopack, bound to 127.0.0.1
 pnpm build                    # Production build
 pnpm lint                     # ESLint
 pnpm format                   # Prettier formatting
@@ -26,8 +26,7 @@ pnpm prisma:migrate           # Create/apply migrations
 pnpm prisma:studio            # Database UI
 
 # File Storage
-# MinIO Console: http://localhost:9001 (minioadmin/minioadmin)
-# S3 API: http://localhost:9000
+# S3 API (VersityGW, no console): http://localhost:9000
 ```
 
 ## Architecture Overview
@@ -47,7 +46,7 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 2. Agent processes with tools from enabled MCP servers → streams incremental responses
 3. Frontend uses `useChatThread()` hook with React Query for optimistic UI and streaming
 4. Thread persistence via Prisma → Postgres (threads + MCP server configs)
-5. File uploads → `/api/agent/upload` → MinIO (S3-compatible storage) → returns file URLs
+5. File uploads → `/api/agent/upload` → the object store (VersityGW, S3-compatible) → returns file URLs
 
 ### Key Components Structure
 
@@ -98,12 +97,21 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 
 ## File Upload & Storage
 
-### MinIO Setup (Development)
+### Object store (VersityGW, development)
 
-- **S3-compatible object storage** runs in Docker alongside Postgres
-- **Bucket**: `uploads` (auto-created on startup, public download access)
-- **Web Console**: http://localhost:9001 (credentials: minioadmin/minioadmin)
-- **S3 API**: http://localhost:9000
+- **VersityGW** (posix backend: S3 over a plain directory) runs in Docker alongside Postgres,
+  pinned by tag and digest. It replaced MinIO, whose open-source project was archived. The app
+  only speaks S3.
+- **Bucket**: `uploads`, created on startup by a one-shot `rclone` container, and **private**.
+- **Browsers never talk to the object store.** They load `/api/files/{key}`
+  (`src/app/api/files/[key]/route.ts`), which serves only keys the upload route mints
+  (`<uuid>.<ext>`, `isServableFileKey` in `src/lib/storage/file-url.ts`). `HumanMessage` builds the
+  URL from the stored key, so threads saved with direct bucket links still display.
+- **Every upload's bytes are checked against its claimed type** (`verifyFileType` in
+  `src/lib/storage/file-type.ts`): PNG, JPEG and PDF by signature, Markdown and plain text as valid
+  UTF-8 with no NUL byte. A mismatch is refused (400). The verified type is what is stored and
+  served, and it picks the key's extension.
+- **S3 API**: http://localhost:9000 (loopback only, dev credentials `minioadmin`). No web console.
 
 ### Supported File Types
 
@@ -129,13 +137,13 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 ### File Upload Flow
 
 1. User selects files in `MessageInput` component
-2. Files uploaded to MinIO via `/api/agent/upload` endpoint
+2. Files uploaded to the object store via `/api/agent/upload` endpoint
 3. File metadata (URL, key, name, type, size) stored in message options
 4. Files can be passed to agent for multimodal processing
 
 ### Storage Libraries
 
-- `@aws-sdk/client-s3` - S3 client (works with MinIO + AWS S3)
+- `@aws-sdk/client-s3` - S3 client (works with VersityGW, AWS S3, R2, ...)
 - `@aws-sdk/lib-storage` - Multipart uploads for large files
 - Storage utilities in `src/lib/storage/`
 
@@ -177,5 +185,5 @@ conventions this template expects.
 - Always run `pnpm prisma:generate` after schema changes
 - Restart dev server to pick up new MCP server configurations
 - Database runs on port 5434 (not default 5432) to avoid conflicts
-- MinIO runs on ports 9000 (API) and 9001 (Console)
+- The object store's S3 API runs on port 9000 (loopback only)
 - Uses pnpm as package manager (see packageManager in package.json)

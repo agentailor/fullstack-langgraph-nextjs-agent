@@ -9,7 +9,7 @@ if (!accessKeyId || !secretAccessKey) {
   );
 }
 /**
- * S3 client configured for MinIO (development) or AWS S3/Cloudflare R2 (production).
+ * S3 client configured for VersityGW (development) or AWS S3/Cloudflare R2 (production).
  * Configuration automatically switches based on environment variables.
  */
 export const s3Client = new S3Client({
@@ -19,7 +19,7 @@ export const s3Client = new S3Client({
     accessKeyId: accessKeyId,
     secretAccessKey: secretAccessKey,
   },
-  // CRITICAL: forcePathStyle must be true for MinIO, false for AWS S3
+  // CRITICAL: forcePathStyle must be true for VersityGW, false for AWS S3
   forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
 });
 

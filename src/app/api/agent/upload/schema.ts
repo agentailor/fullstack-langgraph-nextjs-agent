@@ -2,7 +2,7 @@ import { z } from "@/lib/api/openapi/zod";
 import { registry } from "@/lib/api/openapi/registry";
 import { UploadErrorResponse } from "@/lib/api/openapi/common";
 
-// Response metadata returned after a successful upload to S3/MinIO.
+// Response metadata returned after a successful upload to the object store.
 export const UploadResponse = z
   .object({
     success: z.literal(true),
@@ -27,7 +27,7 @@ registry.registerPath({
   summary: "Upload a file",
   description:
     "Accepts multipart/form-data with a `file` field. Allowed: PNG/JPEG (5MB), PDF (10MB), " +
-    "Markdown/plain text (2MB). Uploads to S3/MinIO and returns file metadata.",
+    "Markdown/plain text (2MB). Uploads to the object store and returns file metadata.",
   tags: ["Files"],
   request: {
     body: { content: { "multipart/form-data": { schema: UploadFormBody } } },

@@ -71,7 +71,7 @@ Happy to jump on a short call.
 </div>
 
 - Upload images, PDFs, and text files with messages
-- S3-compatible storage (MinIO for development)
+- S3-compatible storage (VersityGW for development, private bucket)
 - Automatic file processing for AI consumption
 - Production-ready with AWS S3, Cloudflare R2 support
 
@@ -98,7 +98,7 @@ Happy to jump on a short call.
 ### **Modern Tech Stack**
 
 - **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
-- **Backend**: Node.js, Prisma ORM, PostgreSQL, MinIO/S3
+- **Backend**: Node.js, Prisma ORM, PostgreSQL, S3-compatible storage (VersityGW)
 - **AI**: LangGraph.js, OpenAI/Google/Anthropic models
 - **UI**: shadcn/ui components, Lucide icons
 
@@ -107,7 +107,7 @@ Happy to jump on a short call.
 ### Prerequisites
 
 - Node.js 18+ and pnpm
-- Docker (for PostgreSQL and MinIO)
+- Docker (for PostgreSQL and the object store)
 - OpenAI API key, Google AI API key, or Anthropic API key
 
 ### 1. Clone and Install
@@ -142,7 +142,7 @@ DEFAULT_MODEL="gpt-4o-mini"  # or "gemini-1.5-flash" or "claude-sonnet-4-5"
 ### 3. Start Services
 
 ```bash
-docker compose up -d  # Starts PostgreSQL and MinIO
+docker compose up -d  # Starts PostgreSQL and VersityGW (S3)
 ```
 
 ### 4. Database Setup
@@ -265,7 +265,7 @@ _MCP server configuration form with example filesystem server setup_
                                 │
                                 ▼
                   ┌──────────────────────────────┐
-                  │   PostgreSQL  │  MinIO/S3    │
+                  │   PostgreSQL  │  S3 storage  │
                   │  (Persistence)│ (File Store) │
                   └──────────────────────────────┘
 ```
@@ -298,7 +298,7 @@ _MCP server configuration form with example filesystem server setup_
 
 #### File Storage (`src/lib/storage/`)
 
-- S3-compatible storage with MinIO (development) or AWS S3 (production)
+- S3-compatible storage with VersityGW (development) or AWS S3 / R2 (production)
 - File validation, upload, and content processing for AI
 - Multimodal message building with base64 conversion
 
