@@ -143,7 +143,7 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 
 LLM tracing is implemented via two mechanisms — see [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for full setup instructions.
 
-- **`instrumentation.ts`** (project root): Next.js calls `register()` once before any route; initializes the OTel SDK with `LangfuseSpanProcessor` when `LANGFUSE_ENABLED=true`
+- **`src/instrumentation.ts`** (must live in `src/`: with a `src/app` layout the production build only looks there): Next.js calls `register()` once before any route; initializes the OTel SDK with `LangfuseSpanProcessor` when `LANGFUSE_ENABLED=true`
 - **`src/services/agentService.ts`**: Conditionally attaches `CallbackHandler` to each `agent.stream()` call for LangGraph-specific traces (LLM calls, tool invocations, token counts)
 - Toggle tracing: set `LANGFUSE_ENABLED=true/false` in `.env` — no code changes needed
 - Works with Langfuse Cloud or a self-hosted Docker instance

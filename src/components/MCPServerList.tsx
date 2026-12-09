@@ -110,7 +110,7 @@ export function MCPServerList({ isOpen, onClose }: MCPServerListProps) {
         // Store current path to return after OAuth
         sessionStorage.setItem("oauth_return_path", window.location.pathname);
         // Redirect to OAuth authorization
-        window.location.href = data.authorizationUrl;
+        window.location.assign(data.authorizationUrl);
       } else if (data.error) {
         console.error("[OAuth] Error from API:", data.error);
       } else {

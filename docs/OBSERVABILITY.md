@@ -19,7 +19,7 @@ Two mechanisms work together to provide full coverage:
 
 ```
 Next.js process starts
-  └─ instrumentation.ts register() called once (before any route)
+  └─ src/instrumentation.ts register() called once (before any route)
        └─ (if LANGFUSE_ENABLED=true) NodeSDK.start() — OTel active globally
 
 Request → /api/agent/stream
@@ -29,7 +29,7 @@ Request → /api/agent/stream
             └─ OTel spans (HTTP calls, etc.) → LangfuseSpanProcessor → Langfuse
 ```
 
-**1. OpenTelemetry span processor** (`instrumentation.ts`)
+**1. OpenTelemetry span processor** (`src/instrumentation.ts`)
 
 - Initialized once at process startup via Next.js's built-in instrumentation hook
 - Captures infrastructure-level spans: HTTP requests, database calls, anything OTel-instrumented
@@ -117,6 +117,6 @@ Trace: user-message
 
 | File                           | Role                                                     |
 | ------------------------------ | -------------------------------------------------------- |
-| `instrumentation.ts`           | Next.js OTel init hook — runs once before any route      |
+| `src/instrumentation.ts`       | Next.js OTel init hook — runs once before any route      |
 | `src/services/agentService.ts` | Attaches `CallbackHandler` to each `agent.stream()` call |
 | `.env.example`                 | Documents all required environment variables             |
