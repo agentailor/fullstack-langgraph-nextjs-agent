@@ -1,38 +1,29 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { MainLayout } from "@/components/MainLayout";
-import { useThreads } from "@/hooks/useThreads";
 import { Thread } from "@/components/Thread";
 
+/**
+ * The new-chat screen. The thread id is generated here but NO thread row is created until the
+ * first message: the stream route's ensureThread() creates it, titled from that message.
+ * Creating a row on page load filled the sidebar with empty "New thread" entries, one per visit.
+ */
 export default function Home() {
-  const { threads, createThread } = useThreads();
   const router = useRouter();
-  const [rootThreadId, setRootThreadId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (threads.length > 0 && !rootThreadId) {
-      setRootThreadId(threads[0].id);
-    }
-  }, [threads, rootThreadId]);
-
-  useEffect(() => {
-    if (!rootThreadId) {
-      (async () => {
-        const t = await createThread();
-        setRootThreadId(t.id);
-      })();
-    }
-  }, [rootThreadId, createThread]);
+  const queryClient = useQueryClient();
+  const [draftThreadId] = useState(() => crypto.randomUUID());
 
   return (
     <MainLayout>
-      {rootThreadId && (
-        <Thread
-          threadId={rootThreadId}
-          onFirstMessageSent={(id) => router.replace(`/thread/${id}`)}
-        />
-      )}
+      <Thread
+        threadId={draftThreadId}
+        onFirstMessageSent={(id) => {
+          queryClient.invalidateQueries({ queryKey: ["threads"] });
+          router.replace(`/thread/${id}`);
+        }}
+      />
     </MainLayout>
   );
 }
