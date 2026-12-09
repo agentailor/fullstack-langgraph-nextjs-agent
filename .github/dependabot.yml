@@ -1,0 +1,58 @@
+# Updates arrive as reviewable PRs, grouped so the template stays patched with little effort.
+# Actions are pinned by commit SHA and compose images by tag and digest, so nothing changes
+# underneath the build without one of these PRs.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Security updates ignore the cooldown; it only delays routine bumps of just-published versions.
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+    # A dependency joins the first group it matches. Anything outside a group (every major bump
+    # except next's) gets its own PR.
+    groups:
+      # Released together and pinned to the same version: never let them drift apart.
+      next:
+        patterns: ["next", "eslint-config-next"]
+      langchain:
+        patterns: ["langchain", "@langchain/*"]
+        update-types: [minor, patch]
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Image tags in compose.yaml. Postgres majors are left out: a major upgrade is a dump and
+  # restore, never a tag bump.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

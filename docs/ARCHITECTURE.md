@@ -69,7 +69,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 
 #### Frontend
 
-- **Next.js 15**: App Router with Server Components
+- **Next.js 16**: App Router with Server Components
 - **React 19**: Latest features including Suspense and concurrent rendering
 - **TypeScript**: Strict mode for type safety
 - **Tailwind CSS**: Utility-first styling

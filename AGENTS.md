@@ -32,7 +32,7 @@ pnpm prisma:studio            # Database UI
 
 ## Architecture Overview
 
-This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with Model Context Protocol (MCP) server integration.
+This is a Next.js 16 fullstack AI agent chat application using LangGraph.js with Model Context Protocol (MCP) server integration.
 
 ### Core Agent System
 
@@ -218,3 +218,9 @@ conventions this template expects.
 - Database runs on port 5434 (not default 5432) to avoid conflicts
 - The object store's S3 API runs on port 9000 (loopback only)
 - Uses pnpm as package manager (see packageManager in package.json)
+- **CI** (`.github/workflows/ci.yml`) runs `tsc --noEmit`, `pnpm lint` and `pnpm format:check` on
+  every PR, with a read-only token. There is no test suite. Actions are pinned by full commit SHA
+  with the version as a comment; Dependabot (`.github/dependabot.yml`) updates npm, Actions and the
+  compose images weekly, grouped. Pin any new action the same way, never by tag alone
+- **Scope**: the template gets fixes and dependency updates; new features belong in
+  [Cameron](https://github.com/agentailor/cameron). Keep changes small and the foundations as they are

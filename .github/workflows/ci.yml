@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Checkout only: nothing here writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint & format
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned by commit SHA (version in the comment); Dependabot keeps them current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # pnpm before Node, so setup-node can use the pnpm cache.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The Prisma client types are generated, not committed. No database needed.
+      - run: pnpm prisma:generate
+
+      - run: npx tsc --noEmit
+
+      # Errors only fail the build: the React Compiler rules are warnings.
+      - run: pnpm lint
+
+      - run: pnpm format:check

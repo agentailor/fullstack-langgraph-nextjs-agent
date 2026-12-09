@@ -10,3 +10,9 @@ node_modules
 # Generated
 .prisma
 **/*.tsbuildinfo
+
+# Vendored agent skills (installed with `npx skills add`, kept as published)
+.agents
+
+# Lockfile
+pnpm-lock.yaml
