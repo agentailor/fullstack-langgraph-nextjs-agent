@@ -71,7 +71,7 @@ Happy to jump on a short call.
 </div>
 
 - Upload images, PDFs, and text files with messages
-- S3-compatible storage (MinIO for development)
+- S3-compatible storage (VersityGW for development, private bucket)
 - Automatic file processing for AI consumption
 - Production-ready with AWS S3, Cloudflare R2 support
 
@@ -98,7 +98,7 @@ Happy to jump on a short call.
 ### **Modern Tech Stack**
 
 - **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
-- **Backend**: Node.js, Prisma ORM, PostgreSQL, MinIO/S3
+- **Backend**: Node.js, Prisma ORM, PostgreSQL, S3-compatible storage (VersityGW)
 - **AI**: LangGraph.js, OpenAI/Google/Anthropic models
 - **UI**: shadcn/ui components, Lucide icons
 
@@ -107,7 +107,7 @@ Happy to jump on a short call.
 ### Prerequisites
 
 - Node.js 18+ and pnpm
-- Docker (for PostgreSQL and MinIO)
+- Docker (for PostgreSQL and the object store)
 - OpenAI API key, Google AI API key, or Anthropic API key
 
 ### 1. Clone and Install
@@ -142,15 +142,20 @@ DEFAULT_MODEL="gpt-4o-mini"  # or "gemini-1.5-flash" or "claude-sonnet-4-5"
 ### 3. Start Services
 
 ```bash
-docker compose up -d  # Starts PostgreSQL and MinIO
+docker compose up -d  # Starts PostgreSQL and VersityGW (S3)
 ```
 
 ### 4. Database Setup
 
 ```bash
 pnpm prisma:generate
-pnpm prisma:migrate
+pnpm prisma:deploy     # Apply the migrations
 ```
+
+> [!NOTE]
+> Updating an existing install? Run `pnpm prisma:deploy`, not `pnpm prisma:migrate`. The LangGraph
+> checkpointer keeps conversations in its own tables in the same database, which `prisma migrate dev`
+> reports as drift and offers to fix with a reset that **deletes every conversation**.
 
 ### 5. Run Development Server
 
@@ -161,6 +166,13 @@ pnpm dev --port=3005
 ```
 
 Visit [http://localhost:3000](http://localhost:3000) to start chatting with your AI agent!
+
+> [!WARNING]
+> **There is no authentication.** Every route, including MCP server management (which can start
+> local processes through stdio servers) and the uploaded files, is open to anyone who can reach
+> the app. `pnpm dev` binds to `127.0.0.1` for that reason. Don't expose the app on a network or
+> the internet without adding sign-in first. [Cameron](https://github.com/agentailor/cameron)
+> shows one way to do it ([owner sign-in with OpenID Connect](https://github.com/agentailor/cameron/blob/main/docs/SIGN_IN.md)).
 
 ## Screenshots
 
@@ -243,9 +255,12 @@ _MCP server configuration form with example filesystem server setup_
 2. **Approval Prompt** - Interface shows tool details and asks for approval
 3. **User Decision**:
    - ✅ **Allow**: Execute tool as requested
-   - ❌ **Deny**: Skip tool execution
-   - ✏️ **Modify**: Edit tool parameters before execution
-4. **Continue Conversation** - Agent responds with tool results
+   - ❌ **Deny**: Skip tool execution; the agent is told the call was denied
+   - ✏️ **Modify**: the graph supports editing a single call's parameters (the `update` resume
+     action in `builder.ts`); the UI doesn't expose it
+4. When the model calls several tools in one step, one decision covers all of them: nothing in the
+   step runs until you decide.
+5. **Continue Conversation** - Agent responds with tool results
 
 ## Architecture
 
@@ -265,7 +280,7 @@ _MCP server configuration form with example filesystem server setup_
                                 │
                                 ▼
                   ┌──────────────────────────────┐
-                  │   PostgreSQL  │  MinIO/S3    │
+                  │   PostgreSQL  │  S3 storage  │
                   │  (Persistence)│ (File Store) │
                   └──────────────────────────────┘
 ```
@@ -298,7 +313,7 @@ _MCP server configuration form with example filesystem server setup_
 
 #### File Storage (`src/lib/storage/`)
 
-- S3-compatible storage with MinIO (development) or AWS S3 (production)
+- S3-compatible storage with VersityGW (development) or AWS S3 / R2 (production)
 - File validation, upload, and content processing for AI
 - Multimodal message building with base64 conversion
 
@@ -324,7 +339,8 @@ pnpm format:check       # Check formatting
 
 # Database
 pnpm prisma:generate    # Generate Prisma client (after schema changes)
-pnpm prisma:migrate     # Create and apply migrations
+pnpm prisma:deploy      # Apply pending migrations (safe on a database with conversations)
+pnpm prisma:migrate     # Create a migration after editing schema.prisma (prisma migrate dev)
 pnpm prisma:studio      # Open Prisma Studio (database UI)
 ```
 

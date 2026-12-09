@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { streamResponse } from "@/services/agentService";
 import type { MessageResponse, FileAttachment } from "@/types/message";
+import { createSseSink, type SseSink } from "./sse-sink";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,15 +42,16 @@ export async function GET(req: NextRequest) {
 
   // Thread existence handled in service.
 
-  const encoder = new TextEncoder();
+  let sink: SseSink | null = null;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (data: MessageResponse) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
-      };
+      // Writes after the client disconnects are dropped instead of throwing, so the run keeps
+      // going to the end (and is saved) even when the tab is closed.
+      const out = createSseSink(controller);
+      sink = out;
 
       // Initial comment to establish stream
-      controller.enqueue(encoder.encode(": connected\n\n"));
+      out.comment("connected");
 
       // Run the agent streaming in the background
       (async () => {
@@ -69,28 +71,23 @@ export async function GET(req: NextRequest) {
           for await (const chunk of iterable) {
             // Only forward AI/tool chunks; ignore human/system
             if (chunk.type === "ai" || chunk.type === "tool") {
-              send(chunk);
+              out.send(chunk);
             }
           }
 
           // Signal completion
-          controller.enqueue(encoder.encode("event: done\n"));
-          controller.enqueue(encoder.encode("data: {}\n\n"));
+          out.event("done", {});
         } catch (err: unknown) {
-          // Emit an error event (client onerror will capture general network; providing data for diagnostics)
-          controller.enqueue(encoder.encode("event: error\n"));
-          controller.enqueue(
-            encoder.encode(
-              `data: ${JSON.stringify({ message: (err as Error)?.message || "Stream error", threadId })}\n\n`,
-            ),
-          );
+          console.error("Agent stream error:", err);
+          out.event("error", { message: (err as Error)?.message || "Stream error", threadId });
         } finally {
-          controller.close();
+          out.close();
         }
       })();
     },
     cancel() {
-      // If client disconnects, nothing special yet (LangGraph stream will stop as iteration halts)
+      // The client went away. The run keeps draining to the end; its writes are dropped.
+      sink?.disconnect();
     },
   });
 

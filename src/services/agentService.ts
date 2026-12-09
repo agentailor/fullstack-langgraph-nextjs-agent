@@ -26,11 +26,9 @@ export async function streamResponse(params: {
 
   // If allowTool is present, use Command with resume action instead of regular inputs
   if (opts?.allowTool) {
+    // One decision covers every call in the paused step (see approveToolCall in builder.ts).
     const inputs = new Command({
-      resume: {
-        action: opts.allowTool === "allow" ? "continue" : "update",
-        data: {},
-      },
+      resume: { action: opts.allowTool === "allow" ? "continue" : "deny" },
     });
 
     const agent = await ensureAgent({

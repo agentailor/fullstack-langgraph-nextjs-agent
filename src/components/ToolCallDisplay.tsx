@@ -21,12 +21,8 @@ const formatArgs = (args: Record<string, unknown> | string) => {
 const ToolCallItem: React.FC<{
   name: string;
   args: Record<string, unknown>;
-  id?: string;
-  approvalCallbacks?: ToolApprovalCallbacks;
-  showApprovalButtons?: boolean;
-}> = ({ name, args, id, approvalCallbacks, showApprovalButtons }) => {
+}> = ({ name, args }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [responded, setResponded] = useState(false);
 
   return (
     <div className="rounded-r border-l-4 border-gray-200 bg-gray-200/30 p-3">
@@ -49,31 +45,6 @@ const ToolCallItem: React.FC<{
           {formatArgs(args)}
         </div>
       )}
-
-      {showApprovalButtons && id && approvalCallbacks && !responded && (
-        <div className="mt-3 flex justify-end gap-2">
-          <button
-            onClick={() => {
-              setResponded(true);
-              approvalCallbacks.onDeny(id);
-            }}
-            className="flex items-center gap-1 rounded border border-red-200 px-3 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-100"
-          >
-            <X className="h-3 w-3" />
-            Deny
-          </button>
-          <button
-            onClick={() => {
-              setResponded(true);
-              approvalCallbacks.onApprove(id);
-            }}
-            className="flex items-center gap-1 rounded border border-green-200 px-3 py-1 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
-          >
-            <Check className="h-3 w-3" />
-            Allow
-          </button>
-        </div>
-      )}
     </div>
   );
 };
@@ -84,8 +55,11 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({
   approvalCallbacks,
   showApprovalButtons = false,
 }) => {
+  const [responded, setResponded] = useState(false);
   const hasToolCalls = toolCalls.length > 0;
   const hasFunctionCalls = functionCalls.length > 0;
+
+  const batchId = toolCalls.find((toolCall) => toolCall.id)?.id;
 
   if (!hasToolCalls && !hasFunctionCalls) {
     return null;
@@ -96,14 +70,7 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({
       {hasToolCalls && (
         <div className="space-y-2">
           {toolCalls.map((toolCall, index) => (
-            <ToolCallItem
-              key={toolCall.id || index}
-              name={toolCall.name}
-              args={toolCall.args}
-              id={toolCall.id}
-              approvalCallbacks={approvalCallbacks}
-              showApprovalButtons={showApprovalButtons}
-            />
+            <ToolCallItem key={toolCall.id || index} name={toolCall.name} args={toolCall.args} />
           ))}
         </div>
       )}
@@ -111,14 +78,39 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({
       {hasFunctionCalls && (
         <div className="space-y-2">
           {functionCalls.map((functionCall, index) => (
-            <ToolCallItem
-              key={index}
-              name={functionCall.name}
-              args={functionCall.args}
-              approvalCallbacks={approvalCallbacks}
-              showApprovalButtons={showApprovalButtons}
-            />
+            <ToolCallItem key={index} name={functionCall.name} args={functionCall.args} />
           ))}
+        </div>
+      )}
+
+      {/* One decision covers every call in this step: the agent pauses once for the batch. */}
+      {showApprovalButtons && approvalCallbacks && batchId && !responded && (
+        <div className="flex items-center justify-end gap-2">
+          {toolCalls.length > 1 && (
+            <span className="mr-auto text-xs text-gray-600">
+              Your decision applies to all {toolCalls.length} tool calls.
+            </span>
+          )}
+          <button
+            onClick={() => {
+              setResponded(true);
+              approvalCallbacks.onDeny(batchId);
+            }}
+            className="flex items-center gap-1 rounded border border-red-200 px-3 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-100"
+          >
+            <X className="h-3 w-3" />
+            {toolCalls.length > 1 ? "Deny all" : "Deny"}
+          </button>
+          <button
+            onClick={() => {
+              setResponded(true);
+              approvalCallbacks.onApprove(batchId);
+            }}
+            className="flex items-center gap-1 rounded border border-green-200 px-3 py-1 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
+          >
+            <Check className="h-3 w-3" />
+            {toolCalls.length > 1 ? "Allow all" : "Allow"}
+          </button>
         </div>
       )}
     </div>

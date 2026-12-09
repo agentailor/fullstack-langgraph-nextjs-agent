@@ -7,14 +7,14 @@ is a pointer to this file, not a second copy.
 ## Essential Development Commands
 
 ```bash
-# Setup (requires Postgres and MinIO running)
-docker compose up -d          # Start Postgres (5434) and MinIO (9000/9001)
+# Setup (requires Postgres and the object store running)
+docker compose up -d          # Start Postgres (5434) and VersityGW (S3 API on 9000)
 pnpm install
 pnpm prisma:generate
-pnpm prisma:migrate
+pnpm prisma:deploy
 
 # Development
-pnpm dev                      # Next.js with Turbopack
+pnpm dev                      # Next.js with Turbopack, bound to 127.0.0.1
 pnpm build                    # Production build
 pnpm lint                     # ESLint
 pnpm format                   # Prettier formatting
@@ -22,12 +22,12 @@ pnpm format:check             # Check formatting
 
 # Database
 pnpm prisma:generate          # After schema changes
-pnpm prisma:migrate           # Create/apply migrations
+pnpm prisma:deploy            # Apply pending migrations
+pnpm prisma:migrate           # Create a migration after editing schema.prisma (migrate dev)
 pnpm prisma:studio            # Database UI
 
 # File Storage
-# MinIO Console: http://localhost:9001 (minioadmin/minioadmin)
-# S3 API: http://localhost:9000
+# S3 API (VersityGW, no console): http://localhost:9000
 ```
 
 ## Architecture Overview
@@ -47,7 +47,7 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 2. Agent processes with tools from enabled MCP servers → streams incremental responses
 3. Frontend uses `useChatThread()` hook with React Query for optimistic UI and streaming
 4. Thread persistence via Prisma → Postgres (threads + MCP server configs)
-5. File uploads → `/api/agent/upload` → MinIO (S3-compatible storage) → returns file URLs
+5. File uploads → `/api/agent/upload` → the object store (VersityGW, S3-compatible) → returns file URLs
 
 ### Key Components Structure
 
@@ -71,9 +71,26 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 
 ### Tool Approval Workflow
 
-- Agent pauses at tool calls, emits interrupt with tool details
-- Frontend shows approval UI, sends `allowTool=allow/deny` parameter
+- Agent pauses at tool calls, emits ONE interrupt listing every tool call of the model's step
+  (`toolCalls`). The ToolNode runs every call of the step, so pausing on only one of them would
+  let the others run unreviewed
+- Frontend shows one Allow/Deny for the step, sends `allowTool=allow/deny` parameter
+- Resume actions (`approveToolCall` in `builder.ts`): `continue` runs the step; `deny` runs none
+  and answers each call with a "denied" `ToolMessage` (every call needs a result, or the next
+  model call fails); `feedback` is deny with your own message; `update` edits a single call's args
 - Uses `Command.resume()` pattern instead of new message input
+
+### Threads and streaming
+
+- **A thread row is created by the first message, never by opening a screen.** `/` is the
+  new-chat screen: it generates the id client-side and `ensureThread()` (called by the stream
+  route) creates the row, titled from that message. "New" in the sidebar navigates to `/`
+- **A closed tab doesn't stop the run.** The stream route writes through `createSseSink`
+  (`src/app/api/agent/stream/sse-sink.ts`): after a disconnect writes are dropped and the run
+  drains to the end, so it is saved to the checkpoint
+- **The MCP servers API never returns credentials**: responses go through `toPublicServer()`
+  (`src/lib/mcp/public-server.ts`), an allowlist. A new column stays server-side until listed there
+- **There is no authentication** on any route. `pnpm dev` binds to `127.0.0.1`
 
 ## Project-Specific Patterns
 
@@ -98,12 +115,21 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 
 ## File Upload & Storage
 
-### MinIO Setup (Development)
+### Object store (VersityGW, development)
 
-- **S3-compatible object storage** runs in Docker alongside Postgres
-- **Bucket**: `uploads` (auto-created on startup, public download access)
-- **Web Console**: http://localhost:9001 (credentials: minioadmin/minioadmin)
-- **S3 API**: http://localhost:9000
+- **VersityGW** (posix backend: S3 over a plain directory) runs in Docker alongside Postgres,
+  pinned by tag and digest. It replaced MinIO, whose open-source project was archived. The app
+  only speaks S3.
+- **Bucket**: `uploads`, created on startup by a one-shot `rclone` container, and **private**.
+- **Browsers never talk to the object store.** They load `/api/files/{key}`
+  (`src/app/api/files/[key]/route.ts`), which serves only keys the upload route mints
+  (`<uuid>.<ext>`, `isServableFileKey` in `src/lib/storage/file-url.ts`). `HumanMessage` builds the
+  URL from the stored key, so threads saved with direct bucket links still display.
+- **Every upload's bytes are checked against its claimed type** (`verifyFileType` in
+  `src/lib/storage/file-type.ts`): PNG, JPEG and PDF by signature, Markdown and plain text as valid
+  UTF-8 with no NUL byte. A mismatch is refused (400). The verified type is what is stored and
+  served, and it picks the key's extension.
+- **S3 API**: http://localhost:9000 (loopback only, dev credentials `minioadmin`). No web console.
 
 ### Supported File Types
 
@@ -129,13 +155,13 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 ### File Upload Flow
 
 1. User selects files in `MessageInput` component
-2. Files uploaded to MinIO via `/api/agent/upload` endpoint
+2. Files uploaded to the object store via `/api/agent/upload` endpoint
 3. File metadata (URL, key, name, type, size) stored in message options
 4. Files can be passed to agent for multimodal processing
 
 ### Storage Libraries
 
-- `@aws-sdk/client-s3` - S3 client (works with MinIO + AWS S3)
+- `@aws-sdk/client-s3` - S3 client (works with VersityGW, AWS S3, R2, ...)
 - `@aws-sdk/lib-storage` - Multipart uploads for large files
 - Storage utilities in `src/lib/storage/`
 
@@ -143,7 +169,7 @@ To switch to AWS S3, Cloudflare R2, or other S3-compatible storage:
 
 LLM tracing is implemented via two mechanisms — see [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for full setup instructions.
 
-- **`instrumentation.ts`** (project root): Next.js calls `register()` once before any route; initializes the OTel SDK with `LangfuseSpanProcessor` when `LANGFUSE_ENABLED=true`
+- **`src/instrumentation.ts`** (must live in `src/`: with a `src/app` layout the production build only looks there): Next.js calls `register()` once before any route; initializes the OTel SDK with `LangfuseSpanProcessor` when `LANGFUSE_ENABLED=true`
 - **`src/services/agentService.ts`**: Conditionally attaches `CallbackHandler` to each `agent.stream()` call for LangGraph-specific traces (LLM calls, tool invocations, token counts)
 - Toggle tracing: set `LANGFUSE_ENABLED=true/false` in `.env` — no code changes needed
 - Works with Langfuse Cloud or a self-hosted Docker instance
@@ -175,7 +201,13 @@ conventions this template expects.
 ## Important Notes
 
 - Always run `pnpm prisma:generate` after schema changes
+- **Every `schema.prisma` change needs a committed migration** in `prisma/migrations/`. The OAuth
+  columns once shipped without one (fixed by `20260116000000_add_mcp_oauth_fields`)
+- **`prisma migrate dev` on a database with conversations offers a reset that deletes them**: the
+  LangGraph checkpointer's tables (`checkpoints`, `checkpoint_*`) live in the same schema and read
+  as drift. Create migrations against a throwaway database (or with `prisma migrate diff`), and
+  apply them with `pnpm prisma:deploy`
 - Restart dev server to pick up new MCP server configurations
 - Database runs on port 5434 (not default 5432) to avoid conflicts
-- MinIO runs on ports 9000 (API) and 9001 (Console)
+- The object store's S3 API runs on port 9000 (loopback only)
 - Uses pnpm as package manager (see packageManager in package.json)

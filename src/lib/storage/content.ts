@@ -2,7 +2,7 @@ import { getFile } from "./upload";
 import { FileAttachment } from "@/types/message";
 
 /**
- * Download a file from S3/MinIO and convert to base64
+ * Download a file from the object store and convert to base64
  * @param key File key in bucket
  * @returns Base64 encoded string
  */

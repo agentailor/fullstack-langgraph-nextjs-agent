@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadFile, uploadLargeFile } from "@/lib/storage/upload";
-import { validateFile, isValidTextContent } from "@/lib/storage/validation";
+import { validateFile } from "@/lib/storage/validation";
+import { verifyFileType } from "@/lib/storage/file-type";
 import { randomUUID } from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  * File upload endpoint
  * Accepts multipart/form-data with a 'file' field
  * Validates file type and size
- * Uploads to S3/MinIO and returns file metadata
+ * Checks the bytes match the claimed type, uploads to the object store, returns file metadata
  */
 export async function POST(request: NextRequest) {
   try {
@@ -37,42 +38,30 @@ export async function POST(request: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Additional validation for application/octet-stream files
-    // TODO: Enable content inspection for production security
-    if (file.type === "application/octet-stream") {
-      const extension = file.name.split(".").pop()?.toLowerCase() || "";
-
-      // Validate content is actually text (for .md, .txt files)
-      if (["md", "markdown", "txt"].includes(extension)) {
-        if (!isValidTextContent(buffer)) {
-          return NextResponse.json(
-            {
-              error: "File appears to be binary, not text",
-              field: "content",
-            },
-            { status: 400 },
-          );
-        }
-      }
+    // Check the bytes are what the browser claims (PNG/JPEG/PDF by signature, text as UTF-8
+    // with no NUL byte). The verified type is what gets stored and served, never the claim.
+    const check = verifyFileType(buffer, file.type, file.name);
+    if (!check.ok) {
+      return NextResponse.json(
+        { error: check.message, field: "content", code: check.error },
+        { status: 400 },
+      );
     }
+    const key = `${randomUUID()}.${check.ext}`;
 
-    // Generate unique filename with original extension
-    const extension = file.name.split(".").pop() || "bin";
-    const key = `${randomUUID()}.${extension}`;
-
-    // Upload to S3/MinIO (use multipart for files > 5MB)
+    // Upload to the object store (use multipart for files > 5MB)
     // Pass original filename for Content-Disposition header
     const url =
       file.size > 5 * 1024 * 1024
-        ? await uploadLargeFile(buffer, key, file.type, file.name)
-        : await uploadFile(buffer, key, file.type, file.name);
+        ? await uploadLargeFile(buffer, key, check.type, file.name)
+        : await uploadFile(buffer, key, check.type, file.name);
 
     return NextResponse.json({
       success: true,
       url,
       key,
       name: file.name,
-      type: file.type,
+      type: check.type,
       size: file.size,
     });
   } catch (error) {

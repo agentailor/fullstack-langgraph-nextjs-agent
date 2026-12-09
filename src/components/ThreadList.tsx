@@ -20,8 +20,7 @@ interface ThreadListProps {
 }
 
 export function ThreadList({ onOpenMCPConfig }: ThreadListProps) {
-  const { threads, createThread, deleteThread, refetchThreads } = useThreads();
-  const [isCreating, setIsCreating] = useState(false);
+  const { threads, deleteThread, refetchThreads } = useThreads();
   const [filter, setFilter] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -32,14 +31,9 @@ export function ThreadList({ onOpenMCPConfig }: ThreadListProps) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const handleCreateThread = async () => {
-    setIsCreating(true);
-    try {
-      const newThread = await createThread();
-      router.push(`/thread/${newThread.id}`);
-    } finally {
-      setIsCreating(false);
-    }
+  // A new chat is the home screen; its thread row is created by the first message.
+  const handleCreateThread = () => {
+    router.push("/");
   };
 
   const filtered = threads.filter((t) => {
@@ -108,14 +102,9 @@ export function ThreadList({ onOpenMCPConfig }: ThreadListProps) {
         <div className="flex gap-2">
           <button
             onClick={handleCreateThread}
-            disabled={isCreating}
             className="bg-primary text-primary-foreground inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors hover:brightness-110 disabled:opacity-50"
           >
-            {isCreating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <SquarePen className="h-4 w-4" />
-            )}
+            <SquarePen className="h-4 w-4" />
             New
           </button>
           <button

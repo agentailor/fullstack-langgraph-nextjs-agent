@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/database/prisma";
 import { MCPServerType } from "@/types/mcp";
+import { toPublicServer } from "@/lib/mcp/public-server";
 import { UpdateMCPServerBody } from "./schema";
 
 export async function GET() {
@@ -8,7 +9,7 @@ export async function GET() {
     const servers = await prisma.mCPServer.findMany({
       orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json(servers);
+    return NextResponse.json(servers.map(toPublicServer));
   } catch (error) {
     console.error("Error fetching MCP servers:", error);
     return NextResponse.json({ error: "Failed to fetch MCP servers" }, { status: 500 });
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(server, { status: 201 });
+    return NextResponse.json(toPublicServer(server), { status: 201 });
   } catch (error) {
     console.error("Error creating MCP server:", error);
     if ((error as { code?: string })?.code === "P2002") {
@@ -86,7 +87,7 @@ export async function PATCH(request: Request) {
       data: updateData,
     });
 
-    return NextResponse.json(server);
+    return NextResponse.json(toPublicServer(server));
   } catch (error) {
     console.error("Error updating MCP server:", error);
     if ((error as { code?: string })?.code === "P2025") {

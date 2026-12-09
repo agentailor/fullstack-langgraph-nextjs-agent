@@ -59,7 +59,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 │                          External Systems                                   │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐ │
-│  │ PostgreSQL  │  │OpenAI/Google│  │ MCP Servers │  │ MinIO/S3 (Storage)  │ │
+│  │ PostgreSQL  │  │OpenAI/Google│  │ MCP Servers │  │ S3 store (VersityGW)│ │
 │  │(Persistence)│  │ (LLM APIs)  │  │  (Tools)    │  │ (File Uploads)      │ │
 │  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -82,7 +82,7 @@ This document provides a comprehensive overview of the LangGraph.js AI Agent Tem
 - **Prisma ORM**: Type-safe database access
 - **PostgreSQL**: Primary database
 - **Server-Sent Events**: Real-time streaming
-- **MinIO/S3**: Object storage for file uploads
+- **S3 store**: Object storage for file uploads (VersityGW in development, private bucket served through `/api/files/[key]`)
 
 #### AI & Tools
 
@@ -394,8 +394,9 @@ model MCPServer {
 - **Input**: AI message with tool calls
 - **Process**:
   - Check if `approveAllTools` is enabled
-  - If not, interrupt with tool details for human review
-  - Wait for user decision (allow/deny/modify)
+  - If not, interrupt once with EVERY tool call of the step for human review (the ToolNode
+    runs all of them, so one decision covers the batch)
+  - Wait for user decision (continue/deny/feedback/update)
 - **Output**: Command to continue to tools or return to agent
 
 #### Tools Node
@@ -481,12 +482,12 @@ HTTP MCP servers may require OAuth 2.0 authentication. See [OAuth Documentation]
 
 ## 📁 File Upload & Storage
 
-The application supports multimodal AI conversations through file uploads. Files are stored in S3-compatible storage (MinIO for development) and processed for AI consumption.
+The application supports multimodal AI conversations through file uploads. Files are stored in S3-compatible storage (VersityGW for development) and processed for AI consumption.
 
 ### Upload Flow
 
 ```
-User → MessageInput → Upload API → MinIO/S3 → File Metadata
+User → MessageInput → Upload API → S3 store → File Metadata
                                         ↓
 Agent Request ← processAttachmentsForAI ← Download & Convert to Base64
 ```
@@ -507,7 +508,7 @@ Handles file validation and storage:
 
 - Validates MIME type and file size
 - Handles `application/octet-stream` for text files by extension
-- Uploads to MinIO/S3 with unique keys
+- Checks the bytes match the claimed type, uploads to the S3 store with unique keys
 - Returns file metadata (URL, key, name, type, size)
 
 #### Storage Utilities (`src/lib/storage/`)
@@ -530,7 +531,7 @@ if (opts?.attachments && opts.attachments.length > 0) {
 
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  MessageInput   │────►│  Upload API     │────►│   MinIO/S3      │
+│  MessageInput   │────►│  Upload API     │────►│   S3 store      │
 │  (File Select)  │     │  (Validation)   │     │   (Storage)     │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
                                                         │
@@ -543,7 +544,7 @@ if (opts?.attachments && opts.attachments.length > 0) {
 
 ### Production Migration
 
-The storage layer uses AWS SDK v3, which works with any S3-compatible service. To switch from MinIO to production storage (AWS S3, Cloudflare R2, etc.), update the environment variables - no code changes required.
+The storage layer uses AWS SDK v3, which works with any S3-compatible service. To switch from VersityGW to production storage (AWS S3, Cloudflare R2, etc.), update the environment variables - no code changes required.
 
 ## ✅ Tool Approval Process
 
@@ -563,15 +564,19 @@ Tool Call Detected → Approval UI Rendered → User Decision → Command Sent �
 
 #### 2. Deny
 
-- **Action**: Skip tool execution
-- **Implementation**: Return to agent with denial message
+- **Action**: Skip tool execution (resume action `deny`, or `feedback` with your own message)
+- **Implementation**: Return to agent with one `ToolMessage` per call saying it was denied
 - **Result**: Agent continues without tool results
 
 #### 3. Modify
 
-- **Action**: Edit tool parameters before execution
+- **Action**: Edit tool parameters before execution (resume action `update`; a step with a
+  single call only, not exposed in the UI)
 - **Implementation**: Update message with new parameters
 - **Result**: Tool runs with modified inputs
+
+When the model calls several tools in one step, the interrupt lists all of them and one decision
+applies to the whole step.
 
 ### Frontend Implementation
 

@@ -2,6 +2,7 @@ import { PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { s3Client, BUCKET_NAME } from "./s3-client";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { fileUrl } from "./file-url";
 
 function sanitizeFilenameForHeader(filename: string): string | undefined {
   // Prevent HTTP header injection (CRLF) and other control characters.
@@ -39,12 +40,12 @@ function buildContentDispositionAttachment(originalFilename: string): string | u
 }
 
 /**
- * Upload a file to S3/MinIO
+ * Upload a file to the object store
  * @param buffer File buffer to upload
  * @param key Unique file key (path in bucket)
  * @param contentType MIME type of the file
  * @param originalFilename Original filename for Content-Disposition header
- * @returns Public URL of the uploaded file
+ * @returns The app URL the browser loads the file from (`/api/files/<key>`)
  */
 export async function uploadFile(
   buffer: Buffer,
@@ -67,9 +68,8 @@ export async function uploadFile(
 
   await s3Client.send(command);
 
-  // Return public URL (MinIO bucket is set to public download in compose.yaml)
-  const endpoint = process.env.S3_ENDPOINT || "";
-  return `${endpoint}/${BUCKET_NAME}/${key}`;
+  // The bucket is private: the browser fetches the file through the app's /api/files route.
+  return fileUrl(key);
 }
 
 /**
@@ -78,7 +78,7 @@ export async function uploadFile(
  * @param key Unique file key (path in bucket)
  * @param contentType MIME type of the file
  * @param originalFilename Original filename for Content-Disposition header
- * @returns Public URL of the uploaded file
+ * @returns The app URL the browser loads the file from (`/api/files/<key>`)
  */
 export async function uploadLargeFile(
   buffer: Buffer,
@@ -107,12 +107,11 @@ export async function uploadLargeFile(
 
   await upload.done();
 
-  const endpoint = process.env.S3_ENDPOINT || "";
-  return `${endpoint}/${BUCKET_NAME}/${key}`;
+  return fileUrl(key);
 }
 
 /**
- * Get file buffer from S3/MinIO
+ * Get file buffer from the object store
  * @param key File key in bucket
  * @returns File buffer
  */
@@ -135,6 +134,33 @@ export async function getFile(key: string): Promise<Buffer> {
   }
 
   return Buffer.concat(chunks);
+}
+
+export interface StoredFile {
+  body: ReadableStream;
+  contentType?: string;
+  contentLength?: number;
+  contentDisposition?: string;
+}
+
+/**
+ * Open a stored file for streaming to the browser, or null when the key doesn't exist.
+ * @param key File key in bucket
+ */
+export async function openFile(key: string): Promise<StoredFile | null> {
+  try {
+    const response = await s3Client.send(new GetObjectCommand({ Bucket: BUCKET_NAME, Key: key }));
+    if (!response.Body) return null;
+    return {
+      body: response.Body.transformToWebStream(),
+      contentType: response.ContentType,
+      contentLength: response.ContentLength,
+      contentDisposition: response.ContentDisposition,
+    };
+  } catch (error) {
+    if (error instanceof Error && error.name === "NoSuchKey") return null;
+    throw error;
+  }
 }
 
 /**

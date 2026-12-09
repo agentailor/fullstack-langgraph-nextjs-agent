@@ -10,40 +10,44 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
 
-  # MinIO S3-compatible object storage for file uploads
-  minio:
-    image: quay.io/minio/minio:latest
-    container_name: minio
-    command: server /data --console-address ":9001"
+  # S3-compatible object storage for file uploads: VersityGW's posix backend, S3 over a plain
+  # directory (the volume). Replaces MinIO, whose open-source project was archived. The app only
+  # speaks S3, so AWS S3, Cloudflare R2 or any other S3 service works the same way.
+  # Pinned by tag and digest; there is no web console.
+  versitygw:
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    command: ["posix", "/data"]
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      ROOT_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      ROOT_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      VGW_HEALTH: /health
     ports:
-      - "${S3_API_PORT:-9000}:9000" # S3 API
-      - "${S3_CONSOLE_PORT:-9001}:9001" # MinIO Console (Web UI)
+      - "127.0.0.1:${S3_API_PORT:-9000}:7070" # S3 API, loopback only
     volumes:
-      - minio_data:/data
+      - versity_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # Automatically create default buckets on startup
-  createbuckets:
-    image: quay.io/minio/mc:latest
+  # Creates the uploads bucket once, then exits. The bucket is PRIVATE: browsers load files
+  # through the app's /api/files/[key] route, never from the bucket directly.
+  createbucket:
+    image: rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
     depends_on:
-      minio:
+      versitygw:
         condition: service_healthy
     restart: on-failure
-    entrypoint: >
-      /bin/sh -c "
-      /usr/bin/mc alias set localminio http://minio:9000 ${S3_ACCESS_KEY_ID:-minioadmin} ${S3_SECRET_ACCESS_KEY:-minioadmin};
-      /usr/bin/mc mb localminio/${S3_BUCKET_NAME:-uploads} --ignore-existing;
-      /usr/bin/mc anonymous set download localminio/${S3_BUCKET_NAME:-uploads};
-      exit 0;
-      "
+    environment:
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://versitygw:7070
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-minioadmin}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+      BUCKET: ${S3_BUCKET_NAME:-uploads}
+    entrypoint: ["/bin/sh", "-c", 'rclone mkdir "s3:$$BUCKET"']
 
 volumes:
   db_data:
-  minio_data:
+  versity_data:
