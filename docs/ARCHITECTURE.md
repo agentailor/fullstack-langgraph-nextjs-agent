@@ -132,21 +132,22 @@ export class AgentBuilder {
 
 Manages dynamic tool loading from Model Context Protocol servers.
 
+Built on `@langchain/mcp-adapters` 2.x, which runs on MCP TypeScript SDK v2
+(`@modelcontextprotocol/client`).
+
 ```typescript
-export async function createMCPClient(): Promise<MultiServerMCPClient | null> {
-  const mcpServers = await getMCPServerConfigs(); // From database
+export async function openMCPTools(): Promise<MCPToolSession> {
+  const servers = await getMCPServerConfigs(); // From database, elicitation: false per server
+  if (Object.keys(servers).length === 0) return NO_TOOLS;
 
-  if (Object.keys(mcpServers).length === 0) {
-    return null;
-  }
-
-  const client = new MultiServerMCPClient({
-    mcpServers: mcpServers,
-    throwOnLoadError: false,
-    prefixToolNameWithServerName: true, // Prevent conflicts
+  const adapter = new MCPAdapter({
+    servers,
+    onConnectionError: "ignore", // Skip a server that fails to connect
+    prefixToolNameWithServerName: true, // `<server>_<tool>`
   });
-
-  return client;
+  const toolsByServer = await adapter.listToolsets();
+  // ...sanitize schemas for Gemini...
+  return { tools, toolsByServer, close: () => adapter.close() };
 }
 ```
 
@@ -154,8 +155,13 @@ export async function createMCPClient(): Promise<MultiServerMCPClient | null> {
 
 - Database-driven MCP server configuration
 - Support for stdio and HTTP transports
-- Tool name prefixing for conflict prevention
+- Tool names are `<server>_<tool>` (the adapter's default)
 - Graceful error handling for failed servers
+- **The caller closes the session** once the run is over (`agentService.ts` does it when the
+  stream ends), or stdio server processes keep running
+- **Elicitation is off**: in SDK v2 a server can ask the user a question mid-call, which pauses
+  the run with an interrupt this template's approval UI doesn't handle.
+  [Cameron](https://github.com/agentailor/cameron/blob/main/docs/MCP_ELICITATION.md) implements it
 
 ### 3. Streaming Service (`src/services/agentService.ts`)
 
@@ -172,10 +178,11 @@ export async function streamResponse(params: {
 
   // Handle tool approval vs normal input
   const inputs = opts?.allowTool
-    ? new Command({ resume: { action: opts.allowTool === "allow" ? "continue" : "update" } })
+    ? new Command({ resume: { action: opts.allowTool === "allow" ? "continue" : "deny" } })
     : { messages: [new HumanMessage(userText)] };
 
-  const agent = await ensureAgent({
+  // `close` releases the run's MCP connections once the stream ends
+  const { agent, close } = await ensureAgent({
     model: opts?.model,
     tools: opts?.tools,
     approveAllTools: opts?.approveAllTools,
@@ -437,7 +444,7 @@ switch (humanReview.action) {
 ### Server Configuration Flow
 
 ```
-Database MCPServer → getMCPServerConfigs() → MultiServerMCPClient → Agent Tools
+Database MCPServer → getMCPServerConfigs() → MCPAdapter → Agent Tools
 ```
 
 ### Configuration Examples
@@ -471,10 +478,11 @@ Database MCPServer → getMCPServerConfigs() → MultiServerMCPClient → Agent 
 ### Tool Loading Process
 
 1. **Database Query**: Fetch enabled MCP servers
-2. **Client Creation**: Initialize MultiServerMCPClient
-3. **Tool Discovery**: Get available tools from each server
-4. **Name Prefixing**: Add server name prefix to prevent conflicts
+2. **Client Creation**: Initialize an `MCPAdapter` (strict config: stdio `args` is required)
+3. **Tool Discovery**: `listToolsets()` gets each server's tools
+4. **Name Prefixing**: Tools are named `<server>_<tool>` to prevent conflicts
 5. **Agent Binding**: Bind tools to language model
+6. **Cleanup**: `close()` after the run stops stdio processes and HTTP sessions
 
 ### OAuth for HTTP Servers
 

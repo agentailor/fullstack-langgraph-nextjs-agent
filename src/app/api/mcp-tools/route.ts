@@ -1,44 +1,29 @@
 import { NextResponse } from "next/server";
-import { getMCPTools } from "@/lib/agent/mcp";
+import { openMCPTools } from "@/lib/agent/mcp";
 import { MCPToolsData, MCPToolsGrouped } from "@/types/mcp";
 
 export async function GET() {
+  const mcp = await openMCPTools();
   try {
-    const tools = await getMCPTools();
-
-    if (!Array.isArray(tools) || tools.length === 0) {
-      return NextResponse.json({
-        serverGroups: {},
-        totalCount: 0,
-      } as MCPToolsData);
-    }
-
     const serverGroups: MCPToolsGrouped = {};
 
-    for (const tool of tools) {
-      // Extract server name from tool name (assumes format: "servername__toolname")
-      const toolName = tool.name || "unknown";
-      const parts = toolName.split("__");
-      const serverName = parts.length > 1 ? parts[0] : "default";
-      const cleanToolName = parts.length > 1 ? parts.slice(1).join("__") : toolName;
-
-      if (!serverGroups[serverName]) {
-        serverGroups[serverName] = {
-          tools: [],
-          count: 0,
-        };
-      }
-
-      serverGroups[serverName].tools.push({
-        name: cleanToolName,
-        description: tool.description || undefined,
-      });
-      serverGroups[serverName].count++;
+    for (const [serverName, tools] of Object.entries(mcp.toolsByServer)) {
+      if (tools.length === 0) continue;
+      serverGroups[serverName] = {
+        // Tool names are prefixed `<server>_`; show the server's own name for each tool.
+        tools: tools.map((tool) => ({
+          name: tool.name.startsWith(`${serverName}_`)
+            ? tool.name.slice(serverName.length + 1)
+            : tool.name,
+          description: tool.description || undefined,
+        })),
+        count: tools.length,
+      };
     }
 
     return NextResponse.json({
       serverGroups,
-      totalCount: tools.length,
+      totalCount: mcp.tools.length,
     } as MCPToolsData);
   } catch (error) {
     console.error("Error fetching MCP tools:", error);
@@ -50,5 +35,7 @@ export async function GET() {
       },
       { status: 500 },
     );
+  } finally {
+    await mcp.close();
   }
 }

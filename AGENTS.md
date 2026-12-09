@@ -65,7 +65,13 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 ### MCP Server Management
 
 - Add servers via `MCPServerForm` → stored in database → loaded dynamically into agent
-- Tool names prefixed with server name to prevent conflicts
+- Built on `@langchain/mcp-adapters` 2.x / MCP SDK v2 (`@modelcontextprotocol/client`; the v1
+  `@modelcontextprotocol/sdk` is gone). `openMCPTools()` in `src/lib/agent/mcp.ts` returns the
+  tools and a `close()` the caller must await after the run (stdio processes otherwise keep
+  running); `agentService.ts` does it when the stream ends
+- Tool names are `<server>_<tool>` (the adapter's default prefix)
+- Elicitation is off (`elicitation: false` per server): v2 would pause the run with an interrupt
+  the approval UI doesn't handle
 - Server configs support environment variables and command arguments
 - HTTP servers may require OAuth authentication - see [docs/OAUTH.md](docs/OAUTH.md)
 
@@ -96,7 +102,8 @@ This is a Next.js 15 fullstack AI agent chat application using LangGraph.js with
 
 ### Agent Configuration
 
-- `ensureAgent()` ensures Postgres checkpointer is initialized before agent creation
+- `ensureAgent()` ensures Postgres checkpointer is initialized before agent creation, and returns
+  `{ agent, close }`: await `close()` once the run is over (it closes the MCP connections)
 - MCP servers queried from database on each agent creation for dynamic tool loading
 - Supports OpenAI/Google/Anthropic models via `AgentConfigOptions`
 

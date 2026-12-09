@@ -13,7 +13,7 @@ import {
   discoverAuthorizationServerMetadata,
   startAuthorization,
   registerClient,
-} from "@modelcontextprotocol/sdk/client/auth.js";
+} from "@modelcontextprotocol/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

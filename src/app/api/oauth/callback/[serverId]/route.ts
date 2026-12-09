@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/database/prisma";
 import { ServerOAuthProvider } from "@/lib/mcp/oauth-provider";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { OAuthStatus } from "@/lib/mcp/oauth-detection";
 import { getAppUrl } from "@/lib/config/app-url";
 
