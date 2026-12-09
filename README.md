@@ -7,10 +7,10 @@
 _Complete agent workflow: user input → tool approval → execution → streaming response_
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue?logo=typescript)](https://www.typescriptlang.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.2-black?logo=next.js)](https://nextjs.org/)
-[![LangGraph](https://img.shields.io/badge/LangGraph.js-1.2-green?logo=langchain)](https://langchain-ai.github.io/langgraphjs/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5-black?logo=next.js)](https://nextjs.org/)
+[![LangGraph](https://img.shields.io/badge/LangGraph.js-1.7-green?logo=langchain)](https://langchain-ai.github.io/langgraphjs/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-blue?logo=postgresql)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/Prisma-6.16-2D3748?logo=prisma)](https://www.prisma.io/)
+[![Prisma](https://img.shields.io/badge/Prisma-6.19-2D3748?logo=prisma)](https://www.prisma.io/)
 
 ---
 
@@ -20,6 +20,23 @@ _Complete agent workflow: user input → tool approval → execution → streami
 template and was built in public, one tagged release per article. If you want to see where this scaffold
 goes once it becomes a real agent — human-in-the-loop approval on every money-moving action, self-hosted
 data, a full LangGraph workflow — read its source as a worked example.
+
+> **Maintenance:** this template is kept as a small, readable starting point. It gets security fixes
+> and dependency updates; new features land in Cameron. When you outgrow the template, these are the
+> places in Cameron to read next.
+
+| You need                                                                     | Where Cameron does it                                                                                                                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in, so the app can leave your machine                                   | [Owner sign-in (OpenID Connect)](https://github.com/agentailor/cameron/blob/main/docs/SIGN_IN.md), [request hardening](https://github.com/agentailor/cameron/blob/main/docs/REQUEST_HARDENING.md) |
+| A decision per tool call, an allowlist of tools that never ask, deny reasons | [Tool approval](https://github.com/agentailor/cameron/blob/main/docs/ARCHITECTURE.md#-tool-approval-process)                                                                                      |
+| Many MCP servers without flooding the prompt                                 | [Progressive MCP disclosure](https://github.com/agentailor/cameron/blob/main/docs/MCP_DISCLOSURE.md)                                                                                              |
+| MCP servers that ask the user a question mid-call                            | [MCP elicitation](https://github.com/agentailor/cameron/blob/main/docs/MCP_ELICITATION.md)                                                                                                        |
+| MCP secrets encrypted at rest, pre-registered OAuth clients                  | [MCP OAuth](https://github.com/agentailor/cameron/blob/main/docs/OAUTH.md)                                                                                                                        |
+| Agents that run on a schedule while you're away                              | [Scheduled tasks](https://github.com/agentailor/cameron/blob/main/docs/TASKS.md), [grants](https://github.com/agentailor/cameron/blob/main/docs/GRANTS.md)                                        |
+| Memory across conversations                                                  | [Memory](https://github.com/agentailor/cameron/blob/main/docs/MEMORY.md)                                                                                                                          |
+| Unit tests for tools, and evals against the real agent                       | [Testing](https://github.com/agentailor/cameron/blob/main/docs/TESTING.md)                                                                                                                        |
+| Vendor-neutral OpenTelemetry tracing (Phoenix, Langfuse, Jaeger)             | [Observability](https://github.com/agentailor/cameron/blob/main/docs/OBSERVABILITY.md)                                                                                                            |
+| A production stack with backups                                              | [Deploying](https://github.com/agentailor/cameron/blob/main/docs/DEPLOYING.md)                                                                                                                    |
 
 ---
 
@@ -97,7 +114,7 @@ Happy to jump on a short call.
 
 ### **Modern Tech Stack**
 
-- **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
+- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS
 - **Backend**: Node.js, Prisma ORM, PostgreSQL, S3-compatible storage (VersityGW)
 - **AI**: LangGraph.js, OpenAI/Google/Anthropic models
 - **UI**: shadcn/ui components, Lucide icons
@@ -425,7 +442,7 @@ We welcome contributions! This project is designed to be a community resource fo
 
 ### Next.js & React
 
-- [Next.js 15 Documentation](https://nextjs.org/docs)
+- [Next.js Documentation](https://nextjs.org/docs)
 - [React 19 Release Notes](https://react.dev/blog/2024/12/05/react-19)
 - [React Query (TanStack Query)](https://tanstack.com/query/latest)
 
