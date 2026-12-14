@@ -29,7 +29,7 @@
     "@langchain/mcp-adapters": "^2.0.3",
     "@langchain/openai": "^1.8.7",
     "@langfuse/langchain": "^5.14.0",
-    "@langfuse/otel": "^5.14.0",
+    "@langfuse/otel": "^6.2.0",
     "@modelcontextprotocol/client": "^2.5.0",
     "@opentelemetry/sdk-node": "^0.219.0",
     "@prisma/client": "^6.19.3",
