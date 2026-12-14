@@ -32,7 +32,7 @@
     "@langfuse/otel": "^5.14.0",
     "@modelcontextprotocol/client": "^2.5.0",
     "@opentelemetry/sdk-node": "^0.219.0",
-    "@prisma/client": "^6.19.3",
+    "@prisma/client": "^7.10.1",
     "@radix-ui/react-scroll-area": "^1.4.3",
     "@radix-ui/react-separator": "^1.2.3",
     "@radix-ui/react-slot": "^1.5.3",
