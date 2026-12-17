@@ -42,7 +42,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
-    "framer-motion": "^12.43.0",
+    "framer-motion": "^15.0.2",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "pg": "^8.23.1",
