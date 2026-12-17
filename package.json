@@ -16,7 +16,7 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^8.5.0",
+    "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@aws-sdk/client-s3": "^3.1187.0",
     "@aws-sdk/lib-storage": "^3.1187.0",
     "@aws-sdk/s3-request-presigner": "^3.1187.0",
