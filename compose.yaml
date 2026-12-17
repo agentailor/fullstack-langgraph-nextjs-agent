@@ -34,7 +34,7 @@ services:
   # Creates the uploads bucket once, then exits. The bucket is PRIVATE: browsers load files
   # through the app's /api/files/[key] route, never from the bucket directly.
   createbucket:
-    image: rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     depends_on:
       versitygw:
         condition: service_healthy
